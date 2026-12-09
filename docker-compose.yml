@@ -1,0 +1,71 @@
+# Production stack with Cloudflare Tunnel + Nginx + PM2 Gateway
+#
+#   Internet ─► Cloudflare edge (TLS, WAF) ─► cloudflared ─► nginx:8080 ─► gateway:3000 ─► University LMS
+#
+# * Multi-university per-user auth: users authenticate via POST /v1/auth/login (uni + username + password).
+# * Zero password storage: passwords are exchanged once for a Moodle wstoken, encrypted via AES-256-GCM.
+# * Secrets come from .env next to this compose file (never committed). See .env.example.
+
+services:
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: moodle_cloudflared
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      - TUNNEL_TOKEN=${CLOUDFLARE_TUNNEL_TOKEN:?set CLOUDFLARE_TUNNEL_TOKEN}
+    depends_on:
+      - nginx
+    networks:
+      - moodle_net
+    deploy:
+      resources:
+        limits: { cpus: "0.25", memory: 128m }
+
+  nginx:
+    build:
+      context: .
+      dockerfile: web/Dockerfile
+    container_name: moodle_nginx
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${MOODLE_HTTP_PORT:-8089}:8080"
+    depends_on:
+      - gateway
+    networks:
+      - moodle_net
+    deploy:
+      resources:
+        limits: { cpus: "0.5", memory: 128m }
+
+  gateway:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: moodle_gateway
+    restart: unless-stopped
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+      - HOST=0.0.0.0
+      - PM2_INSTANCES=${PM2_INSTANCES:-2}
+      - SESSION_SECRET=${SESSION_SECRET:?set SESSION_SECRET}
+      - SESSION_COOKIE_NAME=${SESSION_COOKIE_NAME:-moodle_session}
+      - SESSION_TTL_SECONDS=${SESSION_TTL_SECONDS:-604800}
+      - CORS_ORIGINS=${CORS_ORIGINS:?set CORS_ORIGINS}
+      - ENABLE_RAW_WS_CALL=${ENABLE_RAW_WS_CALL:-false}
+      - DEFAULT_UNI=${DEFAULT_UNI:-susl}
+      - EXTRA_UNIVERSITIES_JSON=${EXTRA_UNIVERSITIES_JSON:-}
+      - MOODLE_TIMEOUT_MS=${MOODLE_TIMEOUT_MS:-20000}
+      - PUBLIC_API_URL=${PUBLIC_API_URL:-https://api.example.com}
+    expose:
+      - "3000"
+    networks:
+      - moodle_net
+    deploy:
+      resources:
+        limits: { cpus: "1.0", memory: 512m }
+
+networks:
+  moodle_net:
+    driver: bridge

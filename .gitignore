@@ -1,0 +1,12 @@
+.env
+.env.*
+!.env.example
+node_modules/
+dist/
+web/node_modules/
+web/dist/
+*.tsbuildinfo
+*.log
+.DS_Store
+
+
