@@ -12,20 +12,29 @@ import { ToolService, defaultToolService } from './core/tool-service.js';
 
 export function createApp(toolService: ToolService = defaultToolService): Express {
   const app = express();
+  app.set('trust proxy', true);
 
   // Origin-restricted CORS with credentials for HttpOnly frontend cookies
-  const allowedOrigins = config.security.corsOrigins;
   app.use(
-    cors({
-      origin(origin, callback) {
-        // Non-browser clients (curl, server-to-server, MCP clients) send no Origin header
-        if (!origin) return callback(null, true);
-        if (allowedOrigins.includes(origin) || allowedOrigins.includes('*')) {
-          return callback(null, true);
-        }
-        return callback(null, false);
-      },
-      credentials: true,
+    cors((req, callback) => {
+      const origin = req.headers.origin;
+      const allowedOrigins = config.security.corsOrigins;
+      const host = String(req.headers['x-forwarded-host'] || req.headers.host || '')
+        .split(',')[0]
+        .trim();
+      const proto = String(req.headers['x-forwarded-proto'] || req.protocol || 'https')
+        .split(',')[0]
+        .trim();
+      const sameOrigin = host ? `${proto}://${host}` : '';
+
+      // Non-browser clients (curl, server-to-server, MCP clients) send no Origin header
+      const isAllowed =
+        !origin ||
+        origin === sameOrigin ||
+        allowedOrigins.includes(origin) ||
+        allowedOrigins.includes('*');
+
+      callback(null, { origin: isAllowed, credentials: true });
     })
   );
   app.use(express.json({ limit: '1mb' }));

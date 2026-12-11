@@ -7,14 +7,19 @@ export async function livenessHandler(_req: Request, res: Response) {
     status: 'healthy',
     service: config.branding.serviceName,
     version: config.branding.version,
-    uptime_seconds: Math.floor(process.uptime()),
+    uptime_seconds: typeof process.uptime === 'function' ? Math.floor(process.uptime()) : 0,
     timestamp: new Date().toISOString(),
   });
 }
 
 export async function readinessHandler(_req: Request, res: Response) {
   const universities = listUniversities();
-  const hasSessionSecret = Boolean(config.security.sessionSecret);
+  let hasSessionSecret = false;
+  try {
+    hasSessionSecret = Boolean(config.security.sessionSecret);
+  } catch {
+    hasSessionSecret = false;
+  }
   const isReady = universities.length > 0 && hasSessionSecret;
 
   res.status(isReady ? 200 : 503).json({

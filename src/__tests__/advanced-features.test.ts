@@ -125,7 +125,22 @@ function createRichMockApp() {
               shortname: 'IS2101',
               fullname: 'Database Management Systems',
               assignments: [
-                { id: 501, cmid: 9501, name: 'Lab 6 Normalization', duedate: nowSec + 36 * 3600, grade: 20 },
+                {
+                  id: 501,
+                  cmid: 9501,
+                  name: 'Lab 6 Normalization',
+                  duedate: nowSec + 36 * 3600,
+                  grade: 20,
+                  intro: '<p>See attached rubric.</p>',
+                  introattachments: [
+                    {
+                      filename: 'Lab6_Spec.pdf',
+                      filesize: 42000,
+                      mimetype: 'application/pdf',
+                      fileurl: 'https://lms.sab.ac.lk/webservice/pluginfile.php/101/lecture5.pdf',
+                    },
+                  ],
+                },
               ],
             },
           ],
@@ -150,6 +165,18 @@ function createRichMockApp() {
             },
             gradingstatus: 'graded',
             cansubmit: false,
+          },
+          assignmentdata: {
+            attachments: {
+              intro: [
+                {
+                  filename: 'Lab6_Spec.pdf',
+                  filesize: 42000,
+                  mimetype: 'application/pdf',
+                  fileurl: 'https://lms.sab.ac.lk/webservice/pluginfile.php/101/lecture5.pdf',
+                },
+              ],
+            },
           },
           feedback: {
             gradefordisplay: '18.50 / 20.00',
@@ -328,7 +355,20 @@ describe('Advanced MCP Tools, File Reader, Prompts, Refresh Token & Rate Limitin
     });
     expect(sub.body.result.structuredContent.results.submitted).toBe(true);
     expect(sub.body.result.structuredContent.results.files[0].filename).toBe('23fis0734_lab6.pdf');
+    expect(sub.body.result.structuredContent.results.assignment_attachments[0].filename).toBe('Lab6_Spec.pdf');
     expect(sub.body.result.structuredContent.results.feedback).toContain('BCNF');
+
+    const assigns = await mcpPost(token, {
+      jsonrpc: '2.0',
+      id: 31,
+      method: 'tools/call',
+      params: { name: 'moodle_get_assignments', arguments: { courseids: [101] } },
+    });
+    const firstAssign = assigns.body.result.structuredContent.results.courses[0].assignments[0];
+    expect(firstAssign.intro).toBe('See attached rubric.');
+    expect(firstAssign.attachments).toHaveLength(1);
+    expect(firstAssign.attachments[0].filename).toBe('Lab6_Spec.pdf');
+    expect(firstAssign.attachments[0].fileurl).toContain('lecture5.pdf');
 
     const forum = await mcpPost(token, {
       jsonrpc: '2.0',
@@ -359,6 +399,58 @@ describe('Advanced MCP Tools, File Reader, Prompts, Refresh Token & Rate Limitin
     expect(b.summary.submitted_deadlines).toBe(1);
     expect(b.summary.upcoming_quizzes).toBe(1);
     expect(b.deadlines[0].submitted).toBe(true);
+    expect(b.deadlines[0].attachments[0].filename).toBe('Lab6_Spec.pdf');
+  });
+
+  it('extracts per-font ToUnicode CMap literal strings without cross-font collisions', () => {
+    const cmapBold = zlib.deflateSync(
+      Buffer.from(
+        'begincmap\n2 beginbfrange\n<21><21><0047>\n<22><22><004f>\nendbfrange\nendcmap',
+        'latin1'
+      )
+    );
+    const cmapReg = zlib.deflateSync(
+      Buffer.from(
+        'begincmap\n2 beginbfrange\n<21><21><0048>\n<22><22><0069>\nendbfrange\nendcmap',
+        'latin1'
+      )
+    );
+    // Same bytes 0x21 0x22 ("!") mean "GO" in /TT1 and "Hi" in /TT2
+    const content = zlib.deflateSync(
+      Buffer.from(
+        'BT 1 0 0 1 72 700 Tm /TT1 12 Tf (!") Tj ET BT 1 0 0 1 72 680 Tm /TT2 12 Tf (!") Tj ET',
+        'latin1'
+      )
+    );
+
+    const pdf = Buffer.concat([
+      Buffer.from(
+        '%PDF-1.4\n' +
+          '1 0 obj << /Type /Page /Resources 2 0 R /Contents 7 0 R >> endobj\n' +
+          '2 0 obj << /Font << /TT1 3 0 R /TT2 4 0 R >> >> endobj\n' +
+          '3 0 obj << /Type /Font /ToUnicode 5 0 R >> endobj\n' +
+          '4 0 obj << /Type /Font /ToUnicode 6 0 R >> endobj\n' +
+          `5 0 obj << /Filter /FlateDecode /Length ${cmapBold.length} >> stream\n`,
+        'latin1'
+      ),
+      cmapBold,
+      Buffer.from(
+        `\nendstream\nendobj\n6 0 obj << /Filter /FlateDecode /Length ${cmapReg.length} >> stream\n`,
+        'latin1'
+      ),
+      cmapReg,
+      Buffer.from(
+        `\nendstream\nendobj\n7 0 obj << /Filter /FlateDecode /Length ${content.length} >> stream\n`,
+        'latin1'
+      ),
+      content,
+      Buffer.from('\nendstream\nendobj\n%%EOF', 'latin1'),
+    ]);
+
+    const res = extractTextFromFile(pdf, 'group.pdf', 'application/pdf');
+    expect(res.format).toBe('pdf');
+    expect(res.text).toContain('GO');
+    expect(res.text).toContain('Hi');
   });
 
   it('exposes built-in MCP slash prompts via prompts/list and prompts/get', async () => {

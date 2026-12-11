@@ -108,6 +108,14 @@ export interface MoodleCourseSection {
   modules: MoodleCourseModule[];
 }
 
+export interface MoodleAssignmentAttachment {
+  filename: string;
+  fileurl: string;
+  filesize?: number;
+  mimetype?: string;
+  timemodified?: number;
+}
+
 export interface MoodleAssignment {
   id: number;
   cmid?: number;
@@ -117,6 +125,7 @@ export interface MoodleAssignment {
   cutoffdate?: number;
   grade?: number;
   intro?: string;
+  attachments: MoodleAssignmentAttachment[];
 }
 
 export interface MoodleAssignmentsCourse {
@@ -211,6 +220,7 @@ export interface MoodleSubmissionStatusSummary {
   can_submit: boolean;
   timemodified_iso: string | null;
   files: Array<{ filename: string; filesize?: number; fileurl?: string }>;
+  assignment_attachments?: MoodleAssignmentAttachment[];
   grade_display?: string;
   feedback?: string;
 }

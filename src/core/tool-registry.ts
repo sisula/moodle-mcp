@@ -78,7 +78,7 @@ export const TOOL_REGISTRY: Record<string, ToolDefinition> = {
   moodle_get_assignments: {
     name: 'moodle_get_assignments',
     description:
-      'Retrieve Moodle assignments, due dates, and cut-off dates across all enrolled courses or filtered by course IDs.',
+      'Retrieve Moodle assignments, due dates, cut-off dates, intro descriptions, and attached instruction files (attachments with fileurl) across all enrolled courses or filtered by course IDs. When an assignment has attached PDF/DOCX/PPTX files (especially when intro is empty or brief), call moodle_read_file(fileurl) on those attachments to read the full assignment instructions.',
     parameters: {
       type: 'object',
       properties: {
@@ -159,13 +159,14 @@ export const TOOL_REGISTRY: Record<string, ToolDefinition> = {
   moodle_read_file: {
     name: 'moodle_read_file',
     description:
-      'Download a lecture PDF, PowerPoint slide deck (PPTX), Word document (DOCX), spreadsheet (XLSX), HTML, CSV, or text/code file from the user’s Moodle course and extract its readable text for summarization, study notes, or exam Q&A. Always get fileurl from moodle_get_course_contents first.',
+      'Download a Moodle PDF, PowerPoint slide deck (PPTX), Word document (DOCX), spreadsheet (XLSX), HTML, CSV, or text/code file and extract its readable text. Works for both lecture materials (fileurl from moodle_get_course_contents) and assignment instruction sheets/rubrics (fileurl from moodle_get_assignments attachments, moodle_get_study_briefing deadlines, or moodle_get_submission_status assignment_attachments). Always use this when a student asks what to do for an assignment that has an attached PDF/DOCX.',
     parameters: {
       type: 'object',
       properties: {
         fileurl: {
           type: 'string',
-          description: 'Exact fileurl returned by moodle_get_course_contents (hosted on the user’s university Moodle).',
+          description:
+            'Exact fileurl returned by moodle_get_course_contents, moodle_get_assignments (attachments), moodle_get_study_briefing (deadlines[].attachments), or moodle_get_submission_status (assignment_attachments). Must be hosted on the user’s university Moodle.',
         },
         max_chars: {
           type: 'integer',
@@ -184,7 +185,7 @@ export const TOOL_REGISTRY: Record<string, ToolDefinition> = {
   moodle_get_submission_status: {
     name: 'moodle_get_submission_status',
     description:
-      'Check whether the authenticated student has already submitted a specific Moodle assignment, along with submission status (submitted/draft/new), grading status, uploaded filenames, and lecturer feedback.',
+      'Check whether the authenticated student has already submitted a specific Moodle assignment, along with submission status (submitted/draft/new), grading status, uploaded filenames, lecturer feedback, and any assignment_attachments (instruction PDFs/docs) attached to the assignment.',
     parameters: {
       type: 'object',
       properties: {

@@ -1,9 +1,12 @@
 import client from 'prom-client';
 import { Request, Response } from 'express';
+import { isCloudflareWorkerRuntime } from '../config/index.js';
 
 export const register = new client.Registry();
 
-client.collectDefaultMetrics({ register, prefix: 'moodle_' });
+if (!isCloudflareWorkerRuntime()) {
+  client.collectDefaultMetrics({ register, prefix: 'moodle_' });
+}
 
 export const httpRequestDuration = new client.Histogram({
   name: 'moodle_http_request_duration_seconds',

@@ -1,5 +1,6 @@
 import { stripHtmlToText } from '../data/file-extractor.js';
 import {
+  MoodleAssignmentAttachment,
   MoodleAssignmentsResult,
   MoodleCalendarEvent,
   MoodleCourseSection,
@@ -14,6 +15,26 @@ import {
 function toIsoFromUnix(seconds?: number): string | null {
   if (!seconds || typeof seconds !== 'number' || seconds <= 0) return null;
   return new Date(seconds * 1000).toISOString();
+}
+
+function sanitizeAttachments(rawFiles: unknown[]): MoodleAssignmentAttachment[] {
+  const seen = new Set<string>();
+  const out: MoodleAssignmentAttachment[] = [];
+  for (const item of rawFiles) {
+    if (!item || typeof item !== 'object') continue;
+    const f = item as Record<string, any>;
+    const fileurl = f.fileurl ? String(f.fileurl) : '';
+    if (!fileurl || seen.has(fileurl)) continue;
+    seen.add(fileurl);
+    out.push({
+      filename: String(f.filename ?? ''),
+      fileurl,
+      filesize: typeof f.filesize === 'number' ? f.filesize : undefined,
+      mimetype: f.mimetype ? String(f.mimetype) : undefined,
+      timemodified: typeof f.timemodified === 'number' ? f.timemodified : undefined,
+    });
+  }
+  return out;
 }
 
 export class OutputSanitizer {
@@ -105,7 +126,11 @@ export class OutputSanitizer {
           duedate_iso: toIsoFromUnix(a.duedate),
           cutoffdate: typeof a.cutoffdate === 'number' ? a.cutoffdate : undefined,
           grade: typeof a.grade === 'number' ? a.grade : undefined,
-          intro: a.intro ? String(a.intro) : undefined,
+          intro: a.intro ? stripHtmlToText(String(a.intro)) || undefined : undefined,
+          attachments: sanitizeAttachments([
+            ...(Array.isArray(a.introattachments) ? a.introattachments : []),
+            ...(Array.isArray(a.introfiles) ? a.introfiles : []),
+          ]),
         })),
       })),
       warnings: Array.isArray(raw.warnings) ? raw.warnings : [],
@@ -171,6 +196,12 @@ export class OutputSanitizer {
       if (joined) feedbackText = joined;
     }
 
+    const assignmentAttachments = sanitizeAttachments(
+      Array.isArray(raw?.assignmentdata?.attachments?.intro)
+        ? raw.assignmentdata.attachments.intro
+        : []
+    );
+
     return {
       assignid,
       submission_status: status,
@@ -179,6 +210,7 @@ export class OutputSanitizer {
       can_submit: Boolean(attempt?.cansubmit),
       timemodified_iso: toIsoFromUnix(submission?.timemodified),
       files,
+      ...(assignmentAttachments.length > 0 ? { assignment_attachments: assignmentAttachments } : {}),
       ...(feedback?.gradefordisplay ? { grade_display: stripHtmlToText(String(feedback.gradefordisplay)) } : {}),
       ...(feedbackText ? { feedback: feedbackText } : {}),
     };

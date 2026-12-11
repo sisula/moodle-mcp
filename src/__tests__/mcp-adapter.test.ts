@@ -137,6 +137,7 @@ describe('MCP Adapter & HTTP Gateway', () => {
     expect(res.status).toBe(200);
     expect(res.body.result.serverInfo.name).toBe('moodle-mcp');
     expect(res.body.result.capabilities.tools).toBeDefined();
+    expect(res.body.result.instructions).toContain('moodle_read_file');
   });
 
   it('lists all registered Moodle tools from TOOL_REGISTRY', async () => {

@@ -66,7 +66,9 @@ export class MoodleClient {
     this.token = options.token ?? config.moodle.token ?? null;
     this.isStaticToken = Boolean(this.token);
     this.timeoutMs = options.timeoutMs ?? config.moodle.timeoutMs;
-    this.fetchImpl = options.fetchImpl ?? fetch;
+    this.fetchImpl =
+      options.fetchImpl ??
+      ((...args: Parameters<typeof fetch>) => globalThis.fetch(...args));
   }
 
   private async fetchJson<T = any>(url: string, init: RequestInit): Promise<T> {
@@ -74,7 +76,8 @@ export class MoodleClient {
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
 
     try {
-      const res = await this.fetchImpl(url, { ...init, signal: controller.signal });
+      const fetchFn = this.fetchImpl;
+      const res = await fetchFn(url, { ...init, signal: controller.signal });
       if (!res.ok) {
         throw new MoodleApiError(`Moodle returned HTTP ${res.status} for ${url}`);
       }
@@ -331,7 +334,8 @@ export class MoodleClient {
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
 
     try {
-      const res = await this.fetchImpl(target.toString(), {
+      const fetchFn = this.fetchImpl;
+      const res = await fetchFn(target.toString(), {
         method: 'GET',
         signal: controller.signal,
       });

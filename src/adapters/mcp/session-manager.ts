@@ -1,3 +1,5 @@
+import { isCloudflareWorkerRuntime } from '../../config/index.js';
+
 export interface McpSession {
   sessionId: string;
   createdAt: number;
@@ -13,10 +15,15 @@ export class McpSessionManager {
   private readonly sessions = new Map<string, McpSession>();
 
   constructor() {
-    setInterval(() => this.cleanupExpiredSessions(), 60_000).unref();
+    if (!isCloudflareWorkerRuntime()) {
+      setInterval(() => this.cleanupExpiredSessions(), 60_000).unref();
+    }
   }
 
   registerSession(sessionId: string, transport: any): McpSession {
+    if (this.sessions.size > 100) {
+      this.cleanupExpiredSessions();
+    }
     const now = Date.now();
     const session: McpSession = {
       sessionId,

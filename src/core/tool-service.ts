@@ -538,6 +538,8 @@ export class ToolService {
       course_shortname: string;
       duedate_iso: string | null;
       status_window: 'overdue' | 'due_soon_72h' | 'upcoming';
+      intro?: string;
+      attachments?: Array<{ filename: string; fileurl: string; mimetype?: string }>;
       submitted?: boolean;
       submission_status?: string;
     }> = [];
@@ -554,6 +556,16 @@ export class ToolService {
           duedate_iso: a.duedate_iso,
           status_window:
             dueMs < now ? 'overdue' : dueMs <= now + 72 * 3_600_000 ? 'due_soon_72h' : 'upcoming',
+          ...(a.intro ? { intro: a.intro.slice(0, 300) } : {}),
+          ...(a.attachments.length > 0
+            ? {
+                attachments: a.attachments.map((att) => ({
+                  filename: att.filename,
+                  fileurl: att.fileurl,
+                  mimetype: att.mimetype,
+                })),
+              }
+            : {}),
         });
       }
     }

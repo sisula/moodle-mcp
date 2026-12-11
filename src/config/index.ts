@@ -1,6 +1,19 @@
 import dotenv from 'dotenv';
 
-dotenv.config({ quiet: true });
+export function isCloudflareWorkerRuntime(): boolean {
+  return (
+    typeof navigator !== 'undefined' &&
+    navigator.userAgent === 'Cloudflare-Workers'
+  );
+}
+
+if (!isCloudflareWorkerRuntime()) {
+  try {
+    dotenv.config({ quiet: true });
+  } catch {
+    // Ignore when .env or filesystem is unavailable
+  }
+}
 
 function envVar(name: string): string | undefined {
   const value = process.env[name];
@@ -14,56 +27,99 @@ function parseList(raw: string | undefined): string[] {
     .filter(Boolean);
 }
 
-const env = envVar('NODE_ENV') || 'development';
-const isProduction = env === 'production';
+function currentEnv(): string {
+  return envVar('NODE_ENV') || 'development';
+}
+
+function isProd(): boolean {
+  return currentEnv() === 'production';
+}
 
 function requiredInProduction(name: string, devDefault: string): string {
   const value = envVar(name);
   if (value) return value;
-  if (isProduction) {
+  if (isProd()) {
     throw new Error(`Missing required environment variable ${name} in production.`);
   }
   return devDefault;
 }
 
 export const config = {
-  env,
-  isProduction,
-  port: parseInt(envVar('PORT') || '3000', 10),
-  host: envVar('HOST') || '0.0.0.0',
+  get env() {
+    return currentEnv();
+  },
+  get isProduction() {
+    return isProd();
+  },
+  get port() {
+    return parseInt(envVar('PORT') || '3000', 10);
+  },
+  get host() {
+    return envVar('HOST') || '0.0.0.0';
+  },
 
   moodle: {
-    defaultUni: (envVar('DEFAULT_UNI') || 'susl').toLowerCase(),
-    baseUrl: (envVar('MOODLE_URL') || 'https://lms.sab.ac.lk').replace(/\/+$/, ''),
-    service: envVar('MOODLE_SERVICE') || 'moodle_mobile_app',
-    username: envVar('MOODLE_USERNAME'),
-    password: envVar('MOODLE_PASSWORD'),
-    token: envVar('MOODLE_TOKEN'),
-    timeoutMs: parseInt(envVar('MOODLE_TIMEOUT_MS') || '20000', 10),
+    get defaultUni() {
+      return (envVar('DEFAULT_UNI') || 'susl').toLowerCase();
+    },
+    get baseUrl() {
+      return (envVar('MOODLE_URL') || 'https://lms.sab.ac.lk').replace(/\/+$/, '');
+    },
+    get service() {
+      return envVar('MOODLE_SERVICE') || 'moodle_mobile_app';
+    },
+    get username() {
+      return envVar('MOODLE_USERNAME');
+    },
+    get password() {
+      return envVar('MOODLE_PASSWORD');
+    },
+    get token() {
+      return envVar('MOODLE_TOKEN');
+    },
+    get timeoutMs() {
+      return parseInt(envVar('MOODLE_TIMEOUT_MS') || '20000', 10);
+    },
   },
 
   security: {
     // 32-byte key material (derived via SHA-256) used to encrypt session cookies & MCP bearer tokens
-    sessionSecret: requiredInProduction(
-      'SESSION_SECRET',
-      'dev-only-moodle-mcp-session-secret-change-in-production'
-    ),
-    sessionCookieName: envVar('SESSION_COOKIE_NAME') || 'moodle_session',
-    sessionTtlSeconds: parseInt(envVar('SESSION_TTL_SECONDS') || String(7 * 24 * 60 * 60), 10),
-    corsOrigins: parseList(envVar('CORS_ORIGINS') ?? (isProduction ? '' : 'http://localhost:5173,http://localhost:3000,http://localhost:3001')),
+    get sessionSecret() {
+      return requiredInProduction(
+        'SESSION_SECRET',
+        'dev-only-moodle-mcp-session-secret-change-in-production'
+      );
+    },
+    get sessionCookieName() {
+      return envVar('SESSION_COOKIE_NAME') || 'moodle_session';
+    },
+    get sessionTtlSeconds() {
+      return parseInt(envVar('SESSION_TTL_SECONDS') || String(7 * 24 * 60 * 60), 10);
+    },
+    get corsOrigins() {
+      return parseList(
+        envVar('CORS_ORIGINS') ??
+          (isProd() ? '' : 'http://localhost:5173,http://localhost:3000,http://localhost:3001')
+      );
+    },
     // In production, arbitrary Moodle wsfunction calls are disabled by default
-    enableRawWsCall: envVar('ENABLE_RAW_WS_CALL')
-      ? envVar('ENABLE_RAW_WS_CALL') === 'true'
-      : !isProduction,
+    get enableRawWsCall() {
+      const raw = envVar('ENABLE_RAW_WS_CALL');
+      return raw ? raw === 'true' : !isProd();
+    },
     // Allow .env single-user fallback only outside production when explicitly enabled
-    allowEnvFallbackAuth: !isProduction && envVar('ALLOW_ENV_FALLBACK_AUTH') === 'true',
+    get allowEnvFallbackAuth() {
+      return !isProd() && envVar('ALLOW_ENV_FALLBACK_AUTH') === 'true';
+    },
   },
 
   branding: {
     source: 'moodle-mcp',
     serviceName: 'moodle-mcp',
     version: '1.1.0',
-    publicApiUrl: envVar('PUBLIC_API_URL') || 'http://localhost:3000',
+    get publicApiUrl() {
+      return envVar('PUBLIC_API_URL') || 'http://localhost:3000';
+    },
   },
 
   cache: {

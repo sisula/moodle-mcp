@@ -8,6 +8,10 @@
     "build": "tsc",
     "build:web": "npm --prefix web run build",
     "build:all": "npm run build && npm run build:web",
+    "cf:dev": "npm run build:web && cf dev",
+    "cf:build": "npm run build:web && cf build",
+    "cf:dry-run": "npm run build:web && cf deploy --dry-run",
+    "cf:deploy": "npm run build:web && cf deploy",
     "start": "node dist/server.js",
     "dev": "tsx watch src/server.ts",
     "dev:web": "npm --prefix web run dev",
@@ -23,13 +27,16 @@
     "zod": "^3.25.0"
   },
   "devDependencies": {
+    "@cloudflare/vite-plugin": "^2.0.1",
     "@types/cors": "^2.8.18",
     "@types/express": "^5.0.2",
     "@types/node": "^22.15.0",
     "@types/supertest": "^6.0.3",
+    "cf": "^1.0.0",
     "supertest": "^7.1.0",
     "tsx": "^4.19.4",
     "typescript": "^5.8.3",
+    "vite": "^7.3.8",
     "vitest": "^3.1.3"
   }
 }

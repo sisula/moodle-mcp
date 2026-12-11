@@ -97,6 +97,14 @@ function ok(summary: string, envelope: object) {
   };
 }
 
+const MCP_SERVER_INSTRUCTIONS = [
+  'You are connected to the user’s university Moodle LMS via moodle-mcp (read-only).',
+  '1. When the user asks what they need to do for an assignment or project: call moodle_get_assignments (filtered by courseids if known) and inspect both `intro` AND `attachments`. Many Moodle assignments have an empty `intro` and put the full specification in an attached PDF/DOCX.',
+  '2. Whenever an assignment has `attachments` (from moodle_get_assignments, moodle_get_study_briefing, or moodle_get_submission_status `assignment_attachments`), ALWAYS call moodle_read_file(fileurl) on the attached PDF/DOCX/PPTX before answering so you give the exact submission requirements, deliverables, and rules.',
+  '3. If an assignment is a group project where only the group leader submits, note that individual Moodle submission status may still appear as `new`/not submitted when Moodle team-submission is disabled.',
+  '4. For lecture notes, slides, or syllabus questions, call moodle_get_course_contents(courseid) to find file URLs and then moodle_read_file(fileurl) to read them.',
+].join('\n');
+
 export function createMcpServer(
   session: MoodleUserSession,
   toolService: ToolService = defaultToolService
@@ -111,6 +119,7 @@ export function createMcpServer(
         tools: {},
         prompts: {},
       },
+      instructions: MCP_SERVER_INSTRUCTIONS,
     }
   );
 

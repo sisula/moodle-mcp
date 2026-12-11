@@ -21,6 +21,7 @@ import {
   type University,
   type UserProfile,
 } from './api';
+import { DocsSection, HighlightedJson } from './DocsSection';
 
 type AuthMode = 'credentials' | 'token';
 type ClientKey = 'antigravity' | 'claude' | 'cursor' | 'chatgpt';
@@ -48,36 +49,6 @@ function BrandMark() {
         strokeLinejoin="round"
       />
     </svg>
-  );
-}
-
-function HighlightedJson({ code }: { code: string }) {
-  const lines = code.split('\n');
-  return (
-    <pre className="code-pre">
-      <code>
-        {lines.map((line, idx) => {
-          const match = line.match(/^(\s*)("[^"]+")(:\s*)(.*)$/);
-          if (!match) {
-            return (
-              <div key={idx} className="code-line">
-                <span className="tok-punct">{line}</span>
-              </div>
-            );
-          }
-          const [, indent, key, colon, rest] = match;
-          const isStringVal = rest.startsWith('"');
-          return (
-            <div key={idx} className="code-line">
-              <span>{indent}</span>
-              <span className="tok-key">{key}</span>
-              <span className="tok-punct">{colon}</span>
-              <span className={isStringVal ? 'tok-str' : 'tok-punct'}>{rest}</span>
-            </div>
-          );
-        })}
-      </code>
-    </pre>
   );
 }
 
@@ -115,7 +86,7 @@ export default function App() {
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', theme === 'dark' ? '#0a0a0b' : '#fafafa');
+    if (meta) meta.setAttribute('content', theme === 'dark' ? '#09090b' : '#fafafa');
     try {
       localStorage.setItem('mcp-lms:theme', JSON.stringify(theme));
     } catch {
@@ -376,19 +347,381 @@ export default function App() {
   const showOAuthConsentCard = Boolean(oauthReq && status === 'authenticated' && user && !switchAccount);
   const showLoginForm = status === 'anonymous' || (Boolean(oauthReq) && switchAccount);
 
+  const renderLoginPanel = () => (
+    <div className="panel">
+      <form onSubmit={handleLogin} className="form" noValidate>
+        <div className="field" ref={dropdownRef}>
+          <label className="field-label">Institution</label>
+          <div className="combobox">
+            <button
+              type="button"
+              className="combobox-trigger"
+              onClick={() => setUniOpen((o) => !o)}
+              aria-haspopup="listbox"
+              aria-expanded={uniOpen}
+            >
+              <span className="combobox-value">
+                <span className="uni-code mono">{selectedUni?.short_name}</span>
+                <span className="uni-label truncate">{selectedUni?.name}</span>
+              </span>
+              <ChevronsUpDown size={14} className="combobox-chevron" />
+            </button>
+
+            <div className="field-sub mono">
+              {selectedUni?.url.replace(/^https?:\/\//, '')}
+            </div>
+
+            {uniOpen ? (
+              <div className="combobox-popover" role="listbox">
+                <div className="combobox-search">
+                  <Search size={13} className="search-ico" />
+                  <input
+                    ref={uniSearchRef}
+                    type="text"
+                    className="combobox-input"
+                    value={uniQuery}
+                    onChange={(e) => setUniQuery(e.target.value)}
+                    placeholder="Filter universities…"
+                  />
+                </div>
+                <div className="combobox-list">
+                  {filteredUnis.length === 0 ? (
+                    <div className="combobox-empty">No institution found</div>
+                  ) : (
+                    filteredUnis.map((u) => {
+                      const selected = u.id === selectedUni?.id;
+                      return (
+                        <button
+                          key={u.id}
+                          type="button"
+                          role="option"
+                          aria-selected={selected}
+                          className={`combobox-item ${selected ? 'is-selected' : ''}`}
+                          onClick={() => {
+                            setUniId(u.id);
+                            setUniOpen(false);
+                          }}
+                        >
+                          <span className="uni-code mono">{u.short_name}</span>
+                          <span className="combobox-item-meta">
+                            <span className="truncate combobox-item-name">{u.name}</span>
+                            <span className="truncate mono combobox-item-host">
+                              {u.url.replace(/^https?:\/\//, '')}
+                            </span>
+                          </span>
+                          {selected ? <Check size={14} className="check-ico" /> : null}
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+            ) : null}
+          </div>
+        </div>
+
+        <div className="method-tabs" role="tablist">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === 'credentials'}
+            className={`method-tab ${mode === 'credentials' ? 'is-active' : ''}`}
+            onClick={() => {
+              setMode('credentials');
+              setError(null);
+            }}
+          >
+            Password
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === 'token'}
+            className={`method-tab ${mode === 'token' ? 'is-active' : ''}`}
+            onClick={() => {
+              setMode('token');
+              setError(null);
+            }}
+          >
+            Moodle security key
+          </button>
+        </div>
+
+        {mode === 'credentials' ? (
+          <div className="fields-group">
+            <div className="field">
+              <label className="field-label" htmlFor="username">
+                Username
+              </label>
+              <input
+                id="username"
+                type="text"
+                className="text-input"
+                autoComplete="username"
+                placeholder="Student index or Moodle username"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                disabled={submitting}
+              />
+            </div>
+
+            <div className="field">
+              <label className="field-label" htmlFor="password">
+                Password
+              </label>
+              <div className="password-wrap">
+                <input
+                  id="password"
+                  type={showPassword ? 'text' : 'password'}
+                  className="text-input text-input-pw"
+                  autoComplete="current-password"
+                  placeholder="••••••••••••"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  disabled={submitting}
+                />
+                <button
+                  type="button"
+                  className="pw-toggle"
+                  onClick={() => setShowPassword((s) => !s)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                >
+                  {showPassword ? <EyeOff size={14} /> : <Eye size={14} />}
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="field">
+            <label className="field-label" htmlFor="security-key">
+              Security key
+            </label>
+            <input
+              id="security-key"
+              type="password"
+              className="text-input mono"
+              placeholder="32-character web service token"
+              value={securityKey}
+              onChange={(e) => setSecurityKey(e.target.value)}
+              disabled={submitting}
+            />
+            <div className="field-sub">
+              Moodle → Preferences → Security keys → Moodle mobile web service
+            </div>
+          </div>
+        )}
+
+        {error ? (
+          <p className="form-error" role="alert">
+            {error}
+          </p>
+        ) : null}
+
+        <button type="submit" className="primary-btn" disabled={submitting}>
+          {submitting ? (
+            <>
+              <span className="spinner spinner-inv" aria-hidden="true" />
+              <span>Verifying with {selectedUni?.short_name}…</span>
+            </>
+          ) : (
+            <>
+              <span>
+                {oauthReq
+                  ? `Sign in & authorize ${oauthReq.clientName}`
+                  : `Sign in with ${selectedUni?.short_name}`}
+              </span>
+              <ArrowRight size={14} />
+            </>
+          )}
+        </button>
+
+        {oauthReq ? (
+          <div className="consent-secondary-row">
+            <a href={buildOAuthDenyUrl(oauthReq)} className="text-btn">
+              Cancel
+            </a>
+            {user && switchAccount ? (
+              <button type="button" className="text-btn" onClick={() => setSwitchAccount(false)}>
+                Back to {user.username}
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+      </form>
+    </div>
+  );
+
+  /* ============================================================================
+     FOCUSED OAUTH 2.1 POPUP / REDIRECT FLOW (zero distractions)
+     ============================================================================ */
+  if (oauthReq) {
+    return (
+      <div className="layout">
+        <header className="topbar">
+          <div className="topbar-inner topbar-narrow">
+            <div className="brand">
+              <BrandMark />
+              <span className="brand-name">moodle-mcp</span>
+              <span className="brand-divider">/</span>
+              <span className="brand-context">authorize</span>
+            </div>
+
+            <div className="topbar-right">
+              <button
+                type="button"
+                className="theme-btn"
+                onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+                aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+                title={theme === 'dark' ? 'Light theme' : 'Dark theme'}
+              >
+                {theme === 'dark' ? <Sun size={15} strokeWidth={1.75} /> : <Moon size={15} strokeWidth={1.75} />}
+              </button>
+            </div>
+          </div>
+        </header>
+
+        <main className="main main-centered">
+          {status === 'checking' ? (
+            <div className="checking">
+              <span className="spinner" aria-hidden="true" />
+              <span>Verifying session</span>
+            </div>
+          ) : showOAuthConsentCard && user ? (
+            <div className="auth-container">
+              <div className="auth-heading">
+                <h1>Authorize {oauthReq.clientName}</h1>
+                <p>
+                  <span className="mono">{oauthReq.redirectHost}</span> is requesting read-only access to your Moodle
+                  account.
+                </p>
+              </div>
+
+              <div className="panel">
+                <div className="consent-stack">
+                  <div className="consent-identity">
+                    <div className="status-row" style={{ marginBottom: 4 }}>
+                      <span className="live-dot" aria-hidden="true" />
+                      <span className="mono status-uni">{user.uni.toUpperCase()}</span>
+                      <span className="sep">·</span>
+                      <span className="mono status-meta">{user.username}</span>
+                    </div>
+                    <div className="consent-name">{user.fullname}</div>
+                    <div className="consent-uni">{user.university_name}</div>
+                  </div>
+
+                  <div className="scope-box">
+                    <div className="scope-title">Permissions requested</div>
+                    <ul className="scope-list">
+                      <li>Read enrolled courses, materials &amp; assignments</li>
+                      <li>Read grades, upcoming calendar events &amp; notifications</li>
+                      <li>Zero write access — your password is never shared</li>
+                    </ul>
+                  </div>
+
+                  {error ? (
+                    <p className="form-error" role="alert">
+                      {error}
+                    </p>
+                  ) : null}
+
+                  <div className="consent-actions">
+                    <button
+                      type="button"
+                      className="primary-btn"
+                      disabled={submitting}
+                      onClick={() => void handleOAuthApproveExisting()}
+                    >
+                      {submitting ? (
+                        <>
+                          <span className="spinner spinner-inv" aria-hidden="true" />
+                          <span>Authorizing…</span>
+                        </>
+                      ) : (
+                        <>
+                          <span>Authorize {oauthReq.clientName}</span>
+                          <ArrowRight size={14} />
+                        </>
+                      )}
+                    </button>
+
+                    <div className="consent-secondary-row">
+                      <a href={buildOAuthDenyUrl(oauthReq)} className="text-btn">
+                        Cancel
+                      </a>
+                      <button
+                        type="button"
+                        className="text-btn"
+                        onClick={() => {
+                          setError(null);
+                          setSwitchAccount(true);
+                        }}
+                      >
+                        Use another account
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <p className="footnote">
+                Authorizing issues a scoped, encrypted <span className="mono">AES-256-GCM</span> token bound to PKCE{' '}
+                <span className="mono">S256</span>.
+              </p>
+            </div>
+          ) : (
+            <div className="auth-container">
+              <div className="auth-heading">
+                <h1>Connect {oauthReq.clientName}</h1>
+                <p>Sign in with your university Moodle to grant {oauthReq.clientName} read-only access.</p>
+              </div>
+
+              <div className="redirect-notice">
+                <span className="redirect-label">OAuth 2.1</span>
+                <span className="mono truncate">
+                  {oauthReq.clientName} ({oauthReq.redirectHost})
+                </span>
+              </div>
+
+              {renderLoginPanel()}
+
+              <p className="footnote">
+                Credentials are exchanged once with your university Moodle and immediately discarded. Your session is
+                sealed in an <span className="mono">HttpOnly AES-256-GCM</span> cookie.
+              </p>
+            </div>
+          )}
+        </main>
+      </div>
+    );
+  }
+
+  /* ============================================================================
+     MAIN PORTAL & FULL DOCUMENTATION HUB ("/")
+     ============================================================================ */
   return (
     <div className="layout">
-      <header className="topbar">
+      <header className="topbar topbar-sticky">
         <div className="topbar-inner">
-          <div className="brand">
+          <a href="#connect" className="brand">
             <BrandMark />
             <span className="brand-name">moodle-mcp</span>
-            <span className="brand-divider">/</span>
-            <span className="brand-context">{oauthReq ? 'authorize' : 'auth'}</span>
-          </div>
+            <span className="pill mono topbar-ver">v1.1.0</span>
+          </a>
+
+          <nav className="topnav" aria-label="Primary documentation">
+            <a href="#connect" className="topnav-link">Connect</a>
+            <a href="#docs" className="topnav-link">Docs</a>
+            <a href="#tools" className="topnav-link">Tools</a>
+            <a href="#logic" className="topnav-link">Logic</a>
+            <a href="#why-us" className="topnav-link">Why Us</a>
+            <a href="#credits" className="topnav-link">Credits</a>
+          </nav>
 
           <div className="topbar-right">
-            {status === 'authenticated' && user && !oauthReq ? (
+            <a href="/openapi.json" target="_blank" rel="noopener noreferrer" className="text-btn mono topbar-api">
+              OpenAPI
+            </a>
+            {status === 'authenticated' && user ? (
               <button type="button" className="text-btn" onClick={() => void handleLogout()}>
                 Sign out
               </button>
@@ -406,486 +739,289 @@ export default function App() {
         </div>
       </header>
 
-      <main className="main">
-        {status === 'checking' ? (
-          <div className="checking">
-            <span className="spinner" aria-hidden="true" />
-            <span>Verifying session</span>
-          </div>
-        ) : showOAuthConsentCard && oauthReq && user ? (
-          /* ---------- OAuth 2.1 One-Click Consent (Already Signed In) ---------- */
-          <div className="auth-container">
-            <div className="auth-heading">
-              <h1>Authorize {oauthReq.clientName}</h1>
-              <p>
-                <span className="mono">{oauthReq.redirectHost}</span> is requesting read-only access to your Moodle account.
-              </p>
-            </div>
-
-            <div className="panel">
-              <div className="consent-stack">
-                <div className="consent-identity">
-                  <div className="status-row" style={{ marginBottom: 4 }}>
+      <main className="portal-main">
+        {/* ---------- HERO + INTERACTIVE AUTH / CONNECTED CONSOLE ---------- */}
+        <section id="connect" className="hero-section">
+          {status === 'authenticated' && user ? (
+            <div className="console-container console-wide">
+              <div className="console-head">
+                <div>
+                  <div className="status-row">
                     <span className="live-dot" aria-hidden="true" />
-                    <span className="mono status-uni">{user.uni.toUpperCase()}</span>
+                    <span className="status-text">Connected</span>
                     <span className="sep">·</span>
-                    <span className="mono status-meta">{user.username}</span>
-                  </div>
-                  <div className="consent-name">{user.fullname}</div>
-                  <div className="consent-uni">{user.university_name}</div>
-                </div>
-
-                <div className="scope-box">
-                  <div className="scope-title">Permissions requested</div>
-                  <ul className="scope-list">
-                    <li>Read enrolled courses, materials &amp; assignments</li>
-                    <li>Read grades, upcoming calendar events &amp; notifications</li>
-                    <li>Zero write access — your password is never shared</li>
-                  </ul>
-                </div>
-
-                {error ? (
-                  <p className="form-error" role="alert">
-                    {error}
-                  </p>
-                ) : null}
-
-                <div className="consent-actions">
-                  <button
-                    type="button"
-                    className="primary-btn"
-                    disabled={submitting}
-                    onClick={() => void handleOAuthApproveExisting()}
-                  >
-                    {submitting ? (
+                    <span className="mono status-uni">{user.uni.toUpperCase()}</span>
+                    {expiryFormatted ? (
                       <>
-                        <span className="spinner spinner-inv" aria-hidden="true" />
-                        <span>Authorizing…</span>
+                        <span className="sep">·</span>
+                        <span className="status-meta">Expires {expiryFormatted}</span>
                       </>
-                    ) : (
-                      <>
-                        <span>Authorize {oauthReq.clientName}</span>
-                        <ArrowRight size={14} />
-                      </>
-                    )}
-                  </button>
-
-                  <div className="consent-secondary-row">
-                    <a href={buildOAuthDenyUrl(oauthReq)} className="text-btn">
-                      Cancel
-                    </a>
-                    <button
-                      type="button"
-                      className="text-btn"
-                      onClick={() => {
-                        setError(null);
-                        setSwitchAccount(true);
-                      }}
-                    >
-                      Use another account
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <p className="footnote">
-              Authorizing issues a scoped, encrypted <span className="mono">AES-256-GCM</span> token bound to PKCE{' '}
-              <span className="mono">S256</span>.
-            </p>
-          </div>
-        ) : showLoginForm ? (
-          /* ---------- Multi-University Sign-In (Direct or OAuth 2.1) ---------- */
-          <div className="auth-container">
-            <div className="auth-heading">
-              <h1>{oauthReq ? `Connect ${oauthReq.clientName}` : 'Sign in to Moodle MCP'}</h1>
-              <p>
-                {oauthReq
-                  ? `Sign in with your university Moodle to grant ${oauthReq.clientName} read-only access.`
-                  : redirectTarget
-                    ? 'Authenticate with your university portal to continue.'
-                    : 'Connect your university Moodle to issue a scoped MCP access token.'}
-              </p>
-            </div>
-
-            {oauthReq ? (
-              <div className="redirect-notice">
-                <span className="redirect-label">OAuth 2.1</span>
-                <span className="mono truncate">
-                  {oauthReq.clientName} ({oauthReq.redirectHost})
-                </span>
-              </div>
-            ) : redirectTarget ? (
-              <div className="redirect-notice">
-                <span className="redirect-label">Redirect</span>
-                <span className="mono truncate">{redirectTarget}</span>
-              </div>
-            ) : null}
-
-            <div className="panel">
-              <form onSubmit={handleLogin} className="form" noValidate>
-                <div className="field" ref={dropdownRef}>
-                  <label className="field-label">Institution</label>
-                  <div className="combobox">
-                    <button
-                      type="button"
-                      className="combobox-trigger"
-                      onClick={() => setUniOpen((o) => !o)}
-                      aria-haspopup="listbox"
-                      aria-expanded={uniOpen}
-                    >
-                      <span className="combobox-value">
-                        <span className="uni-code mono">{selectedUni?.short_name}</span>
-                        <span className="uni-label truncate">{selectedUni?.name}</span>
-                      </span>
-                      <ChevronsUpDown size={14} className="combobox-chevron" />
-                    </button>
-
-                    <div className="field-sub mono">
-                      {selectedUni?.url.replace(/^https?:\/\//, '')}
-                    </div>
-
-                    {uniOpen ? (
-                      <div className="combobox-popover" role="listbox">
-                        <div className="combobox-search">
-                          <Search size={13} className="search-ico" />
-                          <input
-                            ref={uniSearchRef}
-                            type="text"
-                            className="combobox-input"
-                            value={uniQuery}
-                            onChange={(e) => setUniQuery(e.target.value)}
-                            placeholder="Filter universities…"
-                          />
-                        </div>
-                        <div className="combobox-list">
-                          {filteredUnis.length === 0 ? (
-                            <div className="combobox-empty">No institution found</div>
-                          ) : (
-                            filteredUnis.map((u) => {
-                              const selected = u.id === selectedUni?.id;
-                              return (
-                                <button
-                                  key={u.id}
-                                  type="button"
-                                  role="option"
-                                  aria-selected={selected}
-                                  className={`combobox-item ${selected ? 'is-selected' : ''}`}
-                                  onClick={() => {
-                                    setUniId(u.id);
-                                    setUniOpen(false);
-                                  }}
-                                >
-                                  <span className="uni-code mono">{u.short_name}</span>
-                                  <span className="combobox-item-meta">
-                                    <span className="truncate combobox-item-name">{u.name}</span>
-                                    <span className="truncate mono combobox-item-host">
-                                      {u.url.replace(/^https?:\/\//, '')}
-                                    </span>
-                                  </span>
-                                  {selected ? <Check size={14} className="check-ico" /> : null}
-                                </button>
-                              );
-                            })
-                          )}
-                        </div>
-                      </div>
                     ) : null}
                   </div>
-                </div>
-
-                <div className="method-tabs" role="tablist">
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={mode === 'credentials'}
-                    className={`method-tab ${mode === 'credentials' ? 'is-active' : ''}`}
-                    onClick={() => {
-                      setMode('credentials');
-                      setError(null);
-                    }}
-                  >
-                    Password
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={mode === 'token'}
-                    className={`method-tab ${mode === 'token' ? 'is-active' : ''}`}
-                    onClick={() => {
-                      setMode('token');
-                      setError(null);
-                    }}
-                  >
-                    Moodle security key
-                  </button>
-                </div>
-
-                {mode === 'credentials' ? (
-                  <div className="fields-group">
-                    <div className="field">
-                      <label className="field-label" htmlFor="username">
-                        Username
-                      </label>
-                      <input
-                        id="username"
-                        type="text"
-                        className="text-input"
-                        autoComplete="username"
-                        placeholder="Student index or Moodle username"
-                        value={username}
-                        onChange={(e) => setUsername(e.target.value)}
-                        disabled={submitting}
-                      />
-                    </div>
-
-                    <div className="field">
-                      <label className="field-label" htmlFor="password">
-                        Password
-                      </label>
-                      <div className="password-wrap">
-                        <input
-                          id="password"
-                          type={showPassword ? 'text' : 'password'}
-                          className="text-input text-input-pw"
-                          autoComplete="current-password"
-                          placeholder="••••••••••••"
-                          value={password}
-                          onChange={(e) => setPassword(e.target.value)}
-                          disabled={submitting}
-                        />
-                        <button
-                          type="button"
-                          className="pw-toggle"
-                          onClick={() => setShowPassword((s) => !s)}
-                          aria-label={showPassword ? 'Hide password' : 'Show password'}
-                        >
-                          {showPassword ? <EyeOff size={14} /> : <Eye size={14} />}
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="field">
-                    <label className="field-label" htmlFor="security-key">
-                      Security key
-                    </label>
-                    <input
-                      id="security-key"
-                      type="password"
-                      className="text-input mono"
-                      placeholder="32-character web service token"
-                      value={securityKey}
-                      onChange={(e) => setSecurityKey(e.target.value)}
-                      disabled={submitting}
-                    />
-                    <div className="field-sub">
-                      Moodle → Preferences → Security keys → Moodle mobile web service
-                    </div>
-                  </div>
-                )}
-
-                {error ? (
-                  <p className="form-error" role="alert">
-                    {error}
+                  <h1 className="console-title">{user.fullname}</h1>
+                  <p className="console-sub">
+                    <span className="mono">{user.username}</span> · {user.university_name}
                   </p>
-                ) : null}
+                </div>
 
-                <button type="submit" className="primary-btn" disabled={submitting}>
-                  {submitting ? (
-                    <>
-                      <span className="spinner spinner-inv" aria-hidden="true" />
-                      <span>Verifying with {selectedUni?.short_name}…</span>
-                    </>
-                  ) : (
-                    <>
-                      <span>
-                        {oauthReq
-                          ? `Sign in & authorize ${oauthReq.clientName}`
-                          : `Continue with ${selectedUni?.short_name}`}
-                      </span>
-                      <ArrowRight size={14} />
-                    </>
-                  )}
-                </button>
-
-                {oauthReq ? (
-                  <div className="consent-secondary-row">
-                    <a href={buildOAuthDenyUrl(oauthReq)} className="text-btn">
-                      Cancel
+                <div className="console-actions">
+                  {redirectTarget ? (
+                    <a href={redirectTarget} className="primary-btn primary-btn-sm">
+                      <span>Continue</span>
+                      <ArrowRight size={13} />
                     </a>
-                    {user && switchAccount ? (
-                      <button type="button" className="text-btn" onClick={() => setSwitchAccount(false)}>
-                        Back to {user.username}
-                      </button>
-                    ) : null}
-                  </div>
-                ) : null}
-              </form>
-            </div>
-
-            <p className="footnote">
-              Credentials are exchanged once with your university Moodle and immediately discarded. Your session is sealed in an{' '}
-              <span className="mono">HttpOnly AES-256-GCM</span> cookie.
-            </p>
-          </div>
-        ) : (
-          /* ---------- Direct Portal Connected View ---------- */
-          <div className="console-container">
-            <div className="console-head">
-              <div>
-                <div className="status-row">
-                  <span className="live-dot" aria-hidden="true" />
-                  <span className="status-text">Connected</span>
-                  <span className="sep">·</span>
-                  <span className="mono status-uni">{user?.uni?.toUpperCase()}</span>
-                  {expiryFormatted ? (
-                    <>
-                      <span className="sep">·</span>
-                      <span className="status-meta">Expires {expiryFormatted}</span>
-                    </>
+                  ) : null}
+                  {user.base_url ? (
+                    <a
+                      href={user.base_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="secondary-btn"
+                    >
+                      <span>University LMS</span>
+                      <ArrowUpRight size={13} />
+                    </a>
                   ) : null}
                 </div>
-                <h1 className="console-title">{user?.fullname}</h1>
-                <p className="console-sub">
-                  <span className="mono">{user?.username}</span> · {user?.university_name}
-                </p>
               </div>
 
-              <div className="console-actions">
-                {redirectTarget ? (
-                  <a href={redirectTarget} className="primary-btn primary-btn-sm">
-                    <span>Continue</span>
-                    <ArrowRight size={13} />
-                  </a>
-                ) : null}
-                {user?.base_url ? (
-                  <a
-                    href={user.base_url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="secondary-btn"
-                  >
-                    <span>University LMS</span>
-                    <ArrowUpRight size={13} />
-                  </a>
-                ) : null}
-              </div>
-            </div>
+              <section className="section">
+                <div className="section-label">Connection Details</div>
+                <div className="kv-table">
+                  <div className="kv-row">
+                    <div className="kv-key">MCP Endpoint</div>
+                    <div className="kv-val mono">{endpoint}</div>
+                    <div className="kv-actions">
+                      <button
+                        type="button"
+                        className="ghost-btn"
+                        onClick={() => void copy('endpoint', endpoint)}
+                      >
+                        {copiedKey === 'endpoint' ? <Check size={13} className="ok-ico" /> : <Copy size={13} />}
+                        <span>{copiedKey === 'endpoint' ? 'Copied' : 'Copy'}</span>
+                      </button>
+                    </div>
+                  </div>
 
-            <section className="section">
-              <div className="section-label">Connection Details</div>
-              <div className="kv-table">
-                <div className="kv-row">
-                  <div className="kv-key">MCP Endpoint</div>
-                  <div className="kv-val mono">{endpoint}</div>
-                  <div className="kv-actions">
+                  <div className="kv-row">
+                    <div className="kv-key">OAuth 2.1</div>
+                    <div className="kv-val">
+                      <span className="status-meta">
+                        Supported automatically — paste the MCP Endpoint into Claude or ChatGPT to trigger browser
+                        sign-in.
+                      </span>
+                    </div>
+                    <div className="kv-actions" />
+                  </div>
+
+                  <div className="kv-row">
+                    <div className="kv-key">Bearer Token</div>
+                    <div className="kv-val">
+                      {mcpToken ? (
+                        <span className="mono token-text">{revealToken ? mcpToken : maskedToken}</span>
+                      ) : (
+                        <span className="token-missing">
+                          Session cookie active — sign in again to mint a fresh copyable token.
+                        </span>
+                      )}
+                    </div>
+                    <div className="kv-actions">
+                      {mcpToken ? (
+                        <>
+                          <button
+                            type="button"
+                            className="ghost-btn"
+                            onClick={() => setRevealToken((r) => !r)}
+                            aria-label={revealToken ? 'Hide token' : 'Reveal token'}
+                          >
+                            {revealToken ? <EyeOff size={13} /> : <Eye size={13} />}
+                            <span>{revealToken ? 'Hide' : 'Reveal'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="ghost-btn"
+                            onClick={() => void copy('token', mcpToken)}
+                          >
+                            {copiedKey === 'token' ? <Check size={13} className="ok-ico" /> : <Copy size={13} />}
+                            <span>{copiedKey === 'token' ? 'Copied' : 'Copy'}</span>
+                          </button>
+                        </>
+                      ) : (
+                        <button type="button" className="secondary-btn" onClick={() => void handleLogout()}>
+                          Re-authenticate
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              <section className="section">
+                <div className="section-bar">
+                  <div className="section-label" style={{ marginBottom: 0 }}>
+                    Client Configuration
+                  </div>
+                  <div className="client-tabs" role="tablist">
+                    {(Object.keys(clientConfigs) as ClientKey[]).map((key) => (
+                      <button
+                        key={key}
+                        type="button"
+                        role="tab"
+                        aria-selected={client === key}
+                        className={`client-tab ${client === key ? 'is-active' : ''}`}
+                        onClick={() => setClient(key)}
+                      >
+                        {clientConfigs[key].label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="code-surface">
+                  <div className="code-topbar">
+                    <span className="mono code-path">{activeConfig.path}</span>
                     <button
                       type="button"
                       className="ghost-btn"
-                      onClick={() => void copy('endpoint', endpoint)}
+                      onClick={() => void copy(`cfg-${client}`, activeConfig.json)}
                     >
-                      {copiedKey === 'endpoint' ? <Check size={13} className="ok-ico" /> : <Copy size={13} />}
-                      <span>{copiedKey === 'endpoint' ? 'Copied' : 'Copy'}</span>
+                      {copiedKey === `cfg-${client}` ? <Check size={13} className="ok-ico" /> : <Copy size={13} />}
+                      <span>{copiedKey === `cfg-${client}` ? 'Copied' : 'Copy snippet'}</span>
                     </button>
                   </div>
+                  <HighlightedJson code={activeConfig.json} />
+                </div>
+              </section>
+            </div>
+          ) : (
+            <div className="hero-grid">
+              <div className="hero-copy">
+                <div className="hero-status-pill">
+                  <span className="live-dot" aria-hidden="true" />
+                  <span>Live on Cloudflare Workers</span>
+                  <span className="sep">·</span>
+                  <span className="mono">MCP + OAuth 2.1</span>
                 </div>
 
-                <div className="kv-row">
-                  <div className="kv-key">OAuth 2.1</div>
-                  <div className="kv-val">
-                    <span className="status-meta">
-                      Supported automatically — paste the MCP Endpoint into Claude or ChatGPT to trigger browser sign-in.
-                    </span>
-                  </div>
-                  <div className="kv-actions" />
-                </div>
+                <h1 className="hero-title">
+                  Multi-University Moodle LMS Gateway for AI Assistants.
+                </h1>
 
-                <div className="kv-row">
-                  <div className="kv-key">Bearer Token</div>
-                  <div className="kv-val">
-                    {mcpToken ? (
-                      <span className="mono token-text">{revealToken ? mcpToken : maskedToken}</span>
-                    ) : (
-                      <span className="token-missing">
-                        Session cookie active — sign in again to mint a fresh copyable token.
-                      </span>
-                    )}
-                  </div>
-                  <div className="kv-actions">
-                    {mcpToken ? (
-                      <>
-                        <button
-                          type="button"
-                          className="ghost-btn"
-                          onClick={() => setRevealToken((r) => !r)}
-                          aria-label={revealToken ? 'Hide token' : 'Reveal token'}
-                        >
-                          {revealToken ? <EyeOff size={13} /> : <Eye size={13} />}
-                          <span>{revealToken ? 'Hide' : 'Reveal'}</span>
-                        </button>
-                        <button
-                          type="button"
-                          className="ghost-btn"
-                          onClick={() => void copy('token', mcpToken)}
-                        >
-                          {copiedKey === 'token' ? <Check size={13} className="ok-ico" /> : <Copy size={13} />}
-                          <span>{copiedKey === 'token' ? 'Copied' : 'Copy'}</span>
-                        </button>
-                      </>
-                    ) : (
-                      <button type="button" className="secondary-btn" onClick={() => void handleLogout()}>
-                        Re-authenticate
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </div>
-            </section>
+                <p className="hero-lead">
+                  Connect <strong>Claude</strong>, <strong>ChatGPT</strong>, <strong>Cursor</strong>, or{' '}
+                  <strong>Antigravity</strong> directly to 10 Sri Lankan university Moodle portals. Read courses,
+                  lecture PDFs/slides, assignment status, quizzes, and grades—with zero password storage, zero
+                  database, and strict per-user isolation.
+                </p>
 
-            <section className="section">
-              <div className="section-bar">
-                <div className="section-label" style={{ marginBottom: 0 }}>
-                  Client Configuration
-                </div>
-                <div className="client-tabs" role="tablist">
-                  {(Object.keys(clientConfigs) as ClientKey[]).map((key) => (
+                <div className="endpoint-box">
+                  <div className="endpoint-meta">
+                    <span className="endpoint-label">MCP Server Endpoint</span>
+                    <span className="mono endpoint-proto">Streamable HTTP · OAuth 2.1</span>
+                  </div>
+                  <div className="endpoint-row">
+                    <code className="endpoint-url">{endpoint}</code>
                     <button
-                      key={key}
                       type="button"
-                      role="tab"
-                      aria-selected={client === key}
-                      className={`client-tab ${client === key ? 'is-active' : ''}`}
-                      onClick={() => setClient(key)}
+                      className="secondary-btn"
+                      onClick={() => void copy('hero-endpoint', endpoint)}
                     >
-                      {clientConfigs[key].label}
+                      {copiedKey === 'hero-endpoint' ? <Check size={13} className="ok-ico" /> : <Copy size={13} />}
+                      <span>{copiedKey === 'hero-endpoint' ? 'Copied' : 'Copy URL'}</span>
                     </button>
-                  ))}
+                  </div>
                 </div>
+
+                <div className="hero-stats">
+                  <div className="stat-item">
+                    <span className="stat-num mono">14</span>
+                    <span className="stat-lbl">MCP Tools</span>
+                  </div>
+                  <div className="stat-item">
+                    <span className="stat-num mono">5</span>
+                    <span className="stat-lbl">Slash Prompts</span>
+                  </div>
+                  <div className="stat-item">
+                    <span className="stat-num mono">{universities.length}</span>
+                    <span className="stat-lbl">Universities</span>
+                  </div>
+                  <div className="stat-item">
+                    <span className="stat-num mono">0</span>
+                    <span className="stat-lbl">Passwords Stored</span>
+                  </div>
+                </div>
+
+                <div className="hero-links">
+                  <a href="#docs" className="secondary-btn">
+                    <span>Read Documentation</span>
+                    <ArrowRight size={13} />
+                  </a>
+                  <a href="#tools" className="ghost-btn">
+                    <span>Explore 14 Tools</span>
+                  </a>
+                  <a href="/mcp/info" target="_blank" rel="noopener noreferrer" className="ghost-btn mono">
+                    <span>/mcp/info</span>
+                    <ArrowUpRight size={12} />
+                  </a>
+                  <a href="/health" target="_blank" rel="noopener noreferrer" className="ghost-btn mono">
+                    <span>/health</span>
+                    <ArrowUpRight size={12} />
+                  </a>
+                </div>
+
+                <p className="hero-credit-note">
+                  Built on top of the official{' '}
+                  <a href="#credits" className="inline-link">
+                    Moodle® Web Services API
+                  </a>{' '}
+                  ·{' '}
+                  <a href="https://moodle.org" target="_blank" rel="noopener noreferrer" className="inline-link">
+                    moodle.org
+                  </a>
+                </p>
               </div>
 
-              <div className="code-surface">
-                <div className="code-topbar">
-                  <span className="mono code-path">{activeConfig.path}</span>
-                  <button
-                    type="button"
-                    className="ghost-btn"
-                    onClick={() => void copy(`cfg-${client}`, activeConfig.json)}
-                  >
-                    {copiedKey === `cfg-${client}` ? <Check size={13} className="ok-ico" /> : <Copy size={13} />}
-                    <span>{copiedKey === `cfg-${client}` ? 'Copied' : 'Copy snippet'}</span>
-                  </button>
-                </div>
-                <HighlightedJson code={activeConfig.json} />
+              <div className="hero-auth">
+                {status === 'checking' ? (
+                  <div className="panel checking-panel">
+                    <div className="checking">
+                      <span className="spinner" aria-hidden="true" />
+                      <span>Verifying session…</span>
+                    </div>
+                  </div>
+                ) : showLoginForm ? (
+                  <>
+                    <div className="auth-card-label">
+                      <span>Get a manual Bearer token</span>
+                      <span className="mono">Optional · OAuth 2.1 is automatic</span>
+                    </div>
+                    {redirectTarget ? (
+                      <div className="redirect-notice">
+                        <span className="redirect-label">Redirect</span>
+                        <span className="mono truncate">{redirectTarget}</span>
+                      </div>
+                    ) : null}
+                    {renderLoginPanel()}
+                    <p className="footnote">
+                      Credentials are exchanged once with your university’s official Moodle{' '}
+                      <span className="mono">/login/token.php</span> and discarded immediately. Sealed in an{' '}
+                      <span className="mono">HttpOnly AES-256-GCM</span> cookie.
+                    </p>
+                  </>
+                ) : null}
               </div>
-            </section>
+            </div>
+          )}
+        </section>
 
-            <footer className="console-footer">
-              <span>Streamable HTTP MCP · OAuth 2.1 (PKCE + DCR)</span>
-              <span className="mono">AES-256-GCM · Per-user isolated</span>
-            </footer>
-          </div>
-        )}
+        {/* ---------- FULL DOCUMENTATION, FUNCTIONS, LOGIC, WHY US, CREDITS ---------- */}
+        <DocsSection
+          endpoint={endpoint}
+          mcpToken={mcpToken}
+          universities={universities}
+          copiedKey={copiedKey}
+          onCopy={(id, text) => void copy(id, text)}
+        />
       </main>
     </div>
   );
